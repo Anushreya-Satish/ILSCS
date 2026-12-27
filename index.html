@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ILSCS Live Test Monitor</title>
+  <style>
+    :root {
+      --bg: #f5f4f0;
+      --card: #ffffff;
+      --text: #18222f;
+      --muted: #5c6672;
+      --border: #dcd8ce;
+      --ok: #157347;
+      --ok-bg: #e6f4ea;
+      --warn: #9a6700;
+      --warn-bg: #fff8e6;
+      --skip: #6c757d;
+      --skip-bg: #eef0f2;
+      --err: #b42318;
+      --err-bg: #fef3f2;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+      line-height: 1.4;
+    }
+
+    .wrap {
+      max-width: 820px;
+      margin: 0 auto;
+      display: grid;
+      gap: 12px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 16px;
+    }
+
+    .title { font-size: 1.05rem; font-weight: 700; }
+    .sub { font-size: 0.8rem; color: var(--muted); }
+
+    .status-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.82rem;
+    }
+
+    .pill {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-weight: 600;
+      background: var(--warn-bg);
+      color: var(--warn);
+    }
+    .pill.connected { background: var(--ok-bg); color: var(--ok); }
+    .pill.disconnected { background: var(--err-bg); color: var(--err); }
+
+    button {
+      border: 1px solid var(--border);
+      background: #faf9f6;
+      color: var(--text);
+      padding: 5px 10px;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      cursor: pointer;
+    }
+    button:hover { background: #efede6; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+    }
+
+    .label {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .big { font-size: 1.45rem; font-weight: 700; }
+
+    .badge {
+      display: inline-block;
+      margin-top: 6px;
+      padding: 3px 9px;
+      border-radius: 6px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      background: var(--skip-bg);
+      color: var(--skip);
+    }
+    .badge.DISPATCHED, .badge.OCCUPIED { background: var(--ok-bg); color: var(--ok); }
+    .badge.UNCERTAIN { background: var(--warn-bg); color: var(--warn); }
+    .badge.SKIPPED, .badge.UNOCCUPIED { background: var(--skip-bg); color: var(--skip); }
+
+    .sim-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.8rem;
+    }
+
+    .sim-bar span { color: var(--muted); margin-right: 4px; }
+
+    .log-box {
+      max-height: 220px;
+      overflow-y: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.78rem;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .log-item {
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: #f8f7f4;
+      border: 1px solid #ece9e0;
+      word-break: break-word;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <div class="title">ILSCS Live Test Display</div>
+        <div class="sub">Target: <code>ws://localhost:8765</code></div>
+      </div>
+      <div class="status-row">
+        <span id="connPill" class="pill disconnected">Disconnected</span>
+        <button id="reconnectBtn" type="button">Reconnect</button>
+        <button id="clearBtn" type="button">Clear Log</button>
+      </div>
+    </header>
+
+    <div class="grid">
+      <div class="card">
+        <div class="label">Floor & Queue State</div>
+        <div id="floorVal" class="big">Floor --</div>
+        <div id="stateBadge" class="badge">IDLE</div>
+        <div id="overrideVal" class="sub" style="margin-top: 6px;">Verified: -- | Crowd: --</div>
+      </div>
+
+      <div class="card">
+        <div class="label">Sensor Fusion (0.65C + 0.35U)</div>
+        <div id="scoreVal" class="big">Score: --</div>
+        <div id="fusionBadge" class="badge">NO DATA</div>
+        <div id="partsVal" class="sub" style="margin-top: 6px;">State: -- | System: --</div>
+      </div>
+
+      <div class="card">
+        <div class="label">Last Event Timing</div>
+        <div id="latencyVal" class="big">-- ms</div>
+        <div id="timeVal" class="sub" style="margin-top: 8px;">Updated: --</div>
+      </div>
+    </div>
+
+    <div class="card sim-bar">
+      <span>Send Test Call to Server:</span>
+      <button type="button" onclick="sendMock(0.95, 40.0, 1, 420.0)">Test OCCUPIED</button>
+      <button type="button" onclick="sendMock(0.10, 140.0, 0, 310.0)">Test UNOCCUPIED</button>
+      <button type="button" onclick="sendMock(0.60, 90.0, 1, 510.0)">Test UNCERTAIN</button>
+    </div>
+
+    <div class="card">
+      <div class="label">Live Event Log</div>
+      <div id="logBox" class="log-box">
+        <div class="log-item">Waiting for messages from ws://localhost:8765...</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const WS_URL = "ws://localhost:8765";
+    let socket = null;
+    let reconnectTimer = null;
+
+    const connPill = document.getElementById("connPill");
+    const floorVal = document.getElementById("floorVal");
+    const stateBadge = document.getElementById("stateBadge");
+    const overrideVal = document.getElementById("overrideVal");
+    const scoreVal = document.getElementById("scoreVal");
+    const fusionBadge = document.getElementById("fusionBadge");
+    const partsVal = document.getElementById("partsVal");
+    const latencyVal = document.getElementById("latencyVal");
+    const timeVal = document.getElementById("timeVal");
+    const logBox = document.getElementById("logBox");
+
+    function appendLog(text) {
+      const div = document.createElement("div");
+      div.className = "log-item";
+      const now = new Date().toLocaleTimeString();
+      div.textContent = `[${now}] ${text}`;
+      logBox.prepend(div);
+    }
+
+    function setBadge(el, text) {
+      const clean = (text || "UNKNOWN").toUpperCase();
+      el.textContent = clean;
+      el.className = `badge ${clean}`;
+    }
+
+    function updateUI(data) {
+      const ev = data.latest_db_event || {};
+
+      if (data.current_floor !== undefined) {
+        const queueText = (data.queue || []).join(", ") || "Empty";
+        floorVal.textContent = `Floor ${data.current_floor} (Q: ${queueText})`;
+      }
+
+      const statusText = ev.action_taken || data.state || "IDLE";
+      setBadge(stateBadge, statusText);
+
+      const verifiedText = ev.presence_verified === undefined ? "--" : (ev.presence_verified ? "YES" : "NO");
+      const crowdText = ev.crowd_count ?? "--";
+      overrideVal.textContent = `Verified: ${verifiedText} | Crowd: ${crowdText}`;
+
+      if (data.last_fusion_score !== undefined && data.last_fusion_score !== null) {
+        scoreVal.textContent = `Score: ${Number(data.last_fusion_score).toFixed(2)}`;
+      }
+
+      const fusionLabel = data.last_call_status || ev.action_taken || "NO DATA";
+      setBadge(fusionBadge, fusionLabel);
+      partsVal.textContent = `State: ${data.state || "IDLE"} | System: ${data.system_status || "--"}`;
+
+      if (ev.latency_ms !== undefined && ev.latency_ms !== null) {
+        latencyVal.textContent = `${Number(ev.latency_ms).toFixed(1)} ms`;
+      }
+
+      timeVal.textContent = `Updated: ${ev.timestamp ? new Date(ev.timestamp).toLocaleTimeString() : new Date().toLocaleTimeString()}`;
+    }
+
+    function connect() {
+      if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) {
+        socket.close();
+      }
+      clearTimeout(reconnectTimer);
+      connPill.textContent = "Connecting...";
+      connPill.className = "pill";
+
+      socket = new WebSocket(WS_URL);
+
+      socket.onopen = () => {
+        connPill.textContent = "Connected";
+        connPill.className = "pill connected";
+        appendLog(`Connected to ${WS_URL}`);
+      };
+
+      socket.onmessage = (event) => {
+        appendLog(event.data);
+        try {
+          const parsed = JSON.parse(event.data);
+          updateUI(parsed);
+        } catch (_) {
+          // Non-JSON text still appears in log
+        }
+      };
+
+      socket.onclose = () => {
+        connPill.textContent = "Disconnected";
+        connPill.className = "pill disconnected";
+        reconnectTimer = setTimeout(connect, 2500);
+      };
+
+      socket.onerror = () => {
+        connPill.textContent = "Disconnected";
+        connPill.className = "pill disconnected";
+      };
+    }
+
+    function sendMock(camera_confidence, distance_cm, crowd_count, latency_ms) {
+      if (!socket || socket.readyState !== WebSocket.OPEN) {
+        appendLog("Not connected to WebSocket server.");
+        return;
+      }
+      const payload = {
+        type: "test_call",
+        floor: 2,
+        camera_confidence,
+        distance_cm,
+        crowd_count,
+        latency_ms
+      };
+      const raw = JSON.stringify(payload);
+      socket.send(raw);
+      appendLog(`Sent test call: ${raw}`);
+    }
+
+    document.getElementById("reconnectBtn").addEventListener("click", connect);
+    document.getElementById("clearBtn").addEventListener("click", () => {
+      logBox.innerHTML = "";
+    });
+
+    connect();
+  </script>
+</body>
+</html>
