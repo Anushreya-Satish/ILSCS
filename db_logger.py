@@ -23,7 +23,6 @@ def init_db():
 
 
 def log_event(floor, verified, crowd_count, latency, action):
-  init_db()
   conn = sqlite3.connect(DB_PATH)
   cursor = conn.cursor()
   cursor.execute(
@@ -38,7 +37,6 @@ def log_event(floor, verified, crowd_count, latency, action):
 
 
 def get_latest_event():
-  init_db()
   conn = sqlite3.connect(DB_PATH)
   conn.row_factory = sqlite3.Row
   cursor = conn.cursor()
@@ -48,7 +46,8 @@ def get_latest_event():
   return dict(row) if row else None
 
 
+init_db()
+
 if __name__ == "__main__":
-  init_db()
   log_event(1, True, 2, 1420.5, "DISPATCHED")
   print("Database initialized successfully. Sample log entry created.")
